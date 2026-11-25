@@ -90,6 +90,11 @@ export function Downloader() {
   const [phoneFile, setPhoneFile] = useState<File | null>(null);
   const [desktopSite, setDesktopSite] = useState(false);
   const saveButtonRef = useRef<HTMLButtonElement>(null);
+  const resultRef = useRef<HTMLElement | null>(null);
+  const scrollToResult = useRef(false);
+  const setResultRef = (element: HTMLElement | null) => {
+    resultRef.current = element;
+  };
 
   const guessedPlatform = useMemo(() => platformFromUrl(url.trim()), [url]);
   const platforms = [
@@ -157,6 +162,23 @@ export function Downloader() {
     return () => window.clearInterval(timer);
   }, [cooldownUntil]);
 
+  // After Find: scroll to the skeleton while loading, then to the video card.
+  useEffect(() => {
+    if (!scrollToResult.current) return;
+    if (status !== "loading-info" && status !== "ready") return;
+    if (status === "ready") scrollToResult.current = false;
+
+    const element = resultRef.current;
+    if (!element) return;
+    const reduceMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    element.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  }, [status, info]);
+
   function startCooldown(seconds: number) {
     if (seconds <= 0) return;
     setCooldownSeconds(seconds);
@@ -166,6 +188,9 @@ export function Downloader() {
   async function fetchInfo(event: React.FormEvent) {
     event.preventDefault();
     if (cooldownSeconds > 0) return;
+    // Close the mobile keyboard so the scroll to the result isn't cut off.
+    (document.activeElement as HTMLElement | null)?.blur();
+    scrollToResult.current = true;
     setError(null);
     setInfo(null);
     setStatus("loading-info");
@@ -192,6 +217,7 @@ export function Downloader() {
       setQuality(data.qualities[0]?.id ?? "best");
       setStatus("ready");
     } catch (err) {
+      scrollToResult.current = false;
       setStatus("idle");
       setError(typeof err === "string" && isErrorCode(err) ? err : "parse_link");
     }
@@ -439,7 +465,7 @@ export function Downloader() {
       ) : null}
 
       {status === "loading-info" ? (
-        <div className="space-y-3">
+        <div ref={setResultRef} className="scroll-mt-6 space-y-3">
           {ahead > 0 ? (
             <p className="text-sm text-white/70" role="status">
               {interpolate(t.queueAhead, { count: ahead })}
@@ -450,7 +476,7 @@ export function Downloader() {
       ) : null}
 
       {info && status !== "loading-info" ? (
-        <article className="result-card">
+        <article ref={setResultRef} className="result-card scroll-mt-6">
           <div className="result-media">
             {info.thumbnail ? (
               // eslint-disable-next-line @next/next/no-img-element
