@@ -23,7 +23,7 @@ export const LIMITS = {
 type Bucket = "info" | "download";
 
 type ClientRecord = {
-  hits: number[];
+  hits: Record<Bucket, number[]>;
   strikes: number[];
   bannedUntil: number;
   lastSeen: number;
@@ -86,7 +86,7 @@ function getRecord(key: string, ts: number): ClientRecord {
   }
 
   const created: ClientRecord = {
-    hits: [],
+    hits: { info: [], download: [] },
     strikes: [],
     bannedUntil: 0,
     lastSeen: ts,
@@ -130,7 +130,9 @@ export function enforceRateLimit(request: Request, bucket: Bucket) {
       : LIMITS.globalDownloadPerMinute;
 
   const record = getRecord(getClientKey(request), ts);
-  record.hits = prune(record.hits, LIMITS.windowMs, ts);
+  // Looking up a video must not use up the download allowance
+  const hits = prune(record.hits[bucket], LIMITS.windowMs, ts);
+  record.hits[bucket] = hits;
   record.strikes = prune(record.strikes, LIMITS.strikeWindowMs, ts);
   globalHits[bucket] = prune(globalHits[bucket], LIMITS.windowMs, ts);
 
@@ -146,16 +148,16 @@ export function enforceRateLimit(request: Request, bucket: Bucket) {
     throw new LimitError("too_busy", 503, 20);
   }
 
-  if (record.hits.length >= perMinute) {
+  if (hits.length >= perMinute) {
     record.strikes.push(ts);
     if (record.strikes.length >= LIMITS.strikeLimit) {
       record.bannedUntil = ts + LIMITS.banMs;
     }
-    const wait = record.hits[0] + LIMITS.windowMs;
+    const wait = hits[0] + LIMITS.windowMs;
     throw new LimitError("rate_limited", 429, retryAfterSeconds(wait, ts));
   }
 
-  record.hits.push(ts);
+  hits.push(ts);
   globalHits[bucket].push(ts);
 }
 
