@@ -76,6 +76,21 @@ function filenameFromHeaders(response: Response): string {
   return asciiMatch?.[1] || "video.mp4";
 }
 
+function shareFilename(name: string, audio: boolean): string {
+  const extension = audio ? "mp3" : "mp4";
+  const fallback = audio ? "audio" : "video";
+  const title = name.replace(/\.[a-z0-9]{2,4}$/i, "");
+  const base = audio
+    ? title.trim()
+    : title
+        .replace(/[^\p{L}\p{N} _-]/gu, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 80)
+        .trim();
+  return `${base || fallback}.${extension}`;
+}
+
 export function Downloader() {
   const { locale, t } = useLanguage();
   const [url, setUrl] = useState("");
@@ -245,8 +260,9 @@ export function Downloader() {
     if (!phoneFile) return;
     const audio =
       phoneFile.type.startsWith("audio/") || /\.mp3$/i.test(phoneFile.name);
-    // iOS Photos only stores a shared file named like a plain video.
-    const file = new File([phoneFile], audio ? "audio.mp3" : "video.mp4", {
+    // Keep the title. For video, drop emoji and symbols: iOS Photos only
+    // stores a shared file whose name looks like a plain video file.
+    const file = new File([phoneFile], shareFilename(phoneFile.name, audio), {
       type: audio ? "audio/mpeg" : "video/mp4",
     });
     try {
